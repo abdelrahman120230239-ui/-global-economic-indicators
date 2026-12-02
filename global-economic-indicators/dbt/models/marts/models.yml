@@ -1,0 +1,63 @@
+version: 2
+
+models:
+  - name: dim_entity
+    description: Current World Bank economy and aggregate metadata.
+    columns:
+      - name: entity_code
+        data_tests: [unique, not_null]
+      - name: world_bank_short_code
+        data_tests: [unique, not_null]
+      - name: entity_name
+        data_tests: [not_null]
+      - name: is_aggregate
+        data_tests: [not_null]
+  - name: dim_indicator
+    description: WDI definitions, source organizations, and display units for four series.
+    columns:
+      - name: indicator_code
+        data_tests: [unique, not_null]
+      - name: indicator_name
+        data_tests: [not_null]
+      - name: display_unit
+        data_tests: [not_null]
+  - name: fct_indicator_observations
+    description: Latest annual value or explicit source null per entity, indicator, and year.
+    columns:
+      - name: entity_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_entity')
+                field: entity_code
+      - name: indicator_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_indicator')
+                field: indicator_code
+      - name: observation_year
+        data_tests: [not_null]
+      - name: last_changed_batch_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('world_bank', 'ingestion_batches')
+                field: batch_id
+  - name: economy_year_metrics
+    description: Four WDI values and derived metrics at one row per non-aggregate economy and year.
+    columns:
+      - name: entity_code
+        data_tests: [not_null]
+      - name: observation_year
+        data_tests: [not_null]
+  - name: indicator_coverage_yearly
+    description: Share of returned non-aggregate WDI rows with a non-null value, by series and year.
+    columns:
+      - name: reporting_economies
+        data_tests: [not_null]
+      - name: coverage_pct
+        data_tests: [not_null]

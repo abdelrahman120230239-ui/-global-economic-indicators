@@ -1,0 +1,72 @@
+name: global-economic-indicators
+
+x-pipeline-image: &pipeline-image
+  image: global-economic-indicators:local
+  build: .
+
+x-pipeline-environment: &pipeline-environment
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGDATABASE: ${POSTGRES_DB:-indicators}
+  PGUSER: ${POSTGRES_USER:-indicators}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env}
+  DBT_SCHEMA: ${DBT_SCHEMA:-analytics}
+  PREFECT_API_URL: http://prefect-server:4200/api
+
+x-pipeline-depends: &pipeline-depends
+  postgres:
+    condition: service_healthy
+  prefect-server:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-indicators}
+      POSTGRES_USER: ${POSTGRES_USER:-indicators}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  prefect-server:
+    <<: *pipeline-image
+    command: ["prefect", "server", "start", "--host", "0.0.0.0"]
+    environment:
+      PREFECT_SERVER_UI_API_URL: http://127.0.0.1:${PREFECT_HOST_PORT:-4200}/api
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${PREFECT_HOST_PORT:-4200}:4200"
+    volumes:
+      - prefect-data:/home/pipeline/.prefect
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4200/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      start_period: 15s
+      retries: 30
+
+  pipeline:
+    <<: *pipeline-image
+    profiles: ["run"]
+    environment: *pipeline-environment
+    depends_on: *pipeline-depends
+
+  scheduler:
+    <<: *pipeline-image
+    profiles: ["schedule"]
+    command: ["python", "-m", "global_indicators.flow", "--serve"]
+    environment: *pipeline-environment
+    depends_on: *pipeline-depends
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  prefect-data:

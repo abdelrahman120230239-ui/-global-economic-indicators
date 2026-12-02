@@ -1,0 +1,6 @@
+-r requirements-ingest.txt
+dbt-core==1.10.19
+dbt-postgres==1.10.2
+prefect==3.9.3
+# Pin the tested Prefect API runtime.
+fastapi==0.150.0
